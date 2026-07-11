@@ -29,6 +29,10 @@ struct Args {
     /// Mean cover-traffic interval in ms (0 = no cover). Reserved for Phase 3.
     #[arg(long, default_value_t = 0.0)]
     cover_mean_ms: f64,
+    /// If set, append `(recv_time_ns, size, kind)` for every datagram to this
+    /// CSV — the trace a passive on-link observer would collect.
+    #[arg(long)]
+    observe_log: Option<String>,
 }
 
 #[tokio::main]
@@ -57,8 +61,10 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
-    let resolver = Arc::new(topology.resolver()?);
     let mix = MixConfig::new(args.mean_delay_ms, args.cover_mean_ms);
-    let runtime = NodeRuntime::bind(descriptor, keypair, resolver, mix).await?;
+    let mut runtime = NodeRuntime::bind(descriptor, keypair, &topology, mix).await?;
+    if let Some(path) = &args.observe_log {
+        runtime.set_observe_log(path)?;
+    }
     Arc::new(runtime).run().await
 }

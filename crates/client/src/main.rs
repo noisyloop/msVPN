@@ -9,8 +9,10 @@ use std::time::Duration;
 use clap::{Parser, ValueEnum};
 use tracing_subscriber::EnvFilter;
 
+use mixnet_client::fast::{run_fast_request, FastRequestOptions};
 use mixnet_client::mixnet::{MixnetClient, MixnetRequestOptions};
-use mixnet_node::topology::Topology;
+use mixnet_killswitch::{DryRunFirewall, KillSwitch};
+use mixnet_node::topology::{Personality, Topology};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
 enum Mode {
@@ -73,7 +75,26 @@ async fn main() -> anyhow::Result<()> {
             println!("{}", String::from_utf8_lossy(&response));
         }
         Mode::Fast => {
-            anyhow::bail!("fast mode is implemented in Phase 3 (see crates/tunnel)");
+            // Engage a fail-closed kill switch scoped to the entry relay endpoint
+            // before any traffic leaves: if the tunnel drops, nothing leaks.
+            let entry = topology
+                .by_role(Personality::Entry)
+                .into_iter()
+                .next()
+                .ok_or_else(|| anyhow::anyhow!("no entry node"))?;
+            let killswitch = KillSwitch::new(DryRunFirewall::new());
+            killswitch.protect(&[entry.udp])?;
+
+            let opts = FastRequestOptions {
+                dest: args.dest.clone(),
+                request,
+                timeout: Duration::from_secs(args.timeout_secs),
+            };
+            let result = run_fast_request(&topology, &opts).await;
+            killswitch.disconnect()?;
+            let response = result?;
+            println!("--- fast reply ({} bytes) ---", response.len());
+            println!("{}", String::from_utf8_lossy(&response));
         }
     }
     Ok(())

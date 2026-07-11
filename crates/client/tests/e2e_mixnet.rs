@@ -72,18 +72,12 @@ async fn mixnet_roundtrip_through_five_hops() {
     let topology = Topology {
         nodes: nodes.clone(),
     };
-    let resolver = Arc::new(topology.resolver().expect("resolver"));
 
     for desc in &nodes {
         let kp = mixnet_node::keypair_for_id(&desc.id);
-        let rt = NodeRuntime::bind(
-            desc.clone(),
-            kp,
-            Arc::clone(&resolver),
-            MixConfig::immediate(),
-        )
-        .await
-        .expect("bind node");
+        let rt = NodeRuntime::bind(desc.clone(), kp, &topology, MixConfig::immediate())
+            .await
+            .expect("bind node");
         tokio::spawn(Arc::new(rt).run());
     }
 

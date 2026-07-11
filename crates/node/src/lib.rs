@@ -9,6 +9,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod fast;
+pub mod framing;
 pub mod mixstrategy;
 pub mod runtime;
 pub mod topology;

@@ -92,10 +92,13 @@ impl MixnetClient {
             "injecting mixnet packet"
         );
 
-        // 4. Inject at the entry node.
+        // 4. Inject at the entry node (framed as a mixnet datagram).
         let send_sock = UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).await?;
         send_sock
-            .send_to(&packet.to_bytes(), forward.entry_udp)
+            .send_to(
+                &mixnet_node::framing::frame_mixnet(&packet.to_bytes()),
+                forward.entry_udp,
+            )
             .await
             .context("sending to entry node")?;
 
@@ -107,8 +110,13 @@ impl MixnetClient {
             .context("receiving reply")?;
         debug!(from = %src, bytes = len, "received reply packet");
 
-        // 6. Peel our return-listener layer and decode the reply.
-        let packet = Packet::from_bytes(&buf[..len])?;
+        // 6. Strip the framing byte, peel our return-listener layer, decode.
+        let framed = &buf[..len];
+        let body = framed
+            .split_first()
+            .map(|(_, rest)| rest)
+            .ok_or_else(|| anyhow::anyhow!("empty reply datagram"))?;
+        let packet = Packet::from_bytes(body)?;
         let mut replay = ReplayCache::new();
         match packet.process(&self.keypair, &mut replay)? {
             Processed::DeliverReply { blob } => {

@@ -1,0 +1,25 @@
+[package]
+name = "mixnet-viz"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "ratatui TUI visualizer for the mixnet: live hop path, cover traffic, per-node state."
+
+[[bin]]
+name = "viz"
+path = "src/main.rs"
+
+[dependencies]
+mixnet-core = { path = "../core" }
+mixnet-node = { path = "../node" }
+mixnet-client = { path = "../client" }
+tokio.workspace = true
+ratatui.workspace = true
+crossterm.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+rand.workspace = true

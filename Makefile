@@ -29,3 +29,17 @@ demo-mixnet:
 
 e2e:
 	./testbed/e2e.sh
+
+demo-fast:
+	cargo run --release -q -p mixnet-client --bin client -- \
+		--topology testbed/run/topology.json --mode fast --dest 127.0.0.1:9000
+
+bench:
+	./testbed/bench.sh
+
+observer-demo:
+	./testbed/observer-demo.sh
+
+viz:
+	cargo run --release -q -p mixnet-viz --bin viz -- \
+		--topology testbed/run/topology.json

@@ -7,6 +7,11 @@
 use mixnet_core::error::{CoreError, Result};
 use mixnet_core::Surb;
 
+/// Sentinel destination marking a Loopix loop *cover* packet. The exit silently
+/// drops these — they exist only to keep every link busy with constant-size
+/// traffic, so a passive observer can't tell an idle client from an active one.
+pub const COVER_DEST: &str = "loop.cover";
+
 /// A request destined for the exit to forward to `dest`.
 pub struct RequestEnvelope {
     /// Destination `host:port` the exit should connect to.

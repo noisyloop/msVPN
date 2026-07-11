@@ -8,7 +8,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod cover;
+pub mod fast;
 pub mod mixnet;
 pub mod route_select;
 
+pub use cover::run_cover_traffic;
+pub use fast::{run_fast_request, FastRequestOptions};
 pub use mixnet::{MixnetClient, MixnetRequestOptions};
