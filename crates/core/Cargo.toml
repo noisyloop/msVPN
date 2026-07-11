@@ -1,0 +1,31 @@
+[package]
+name = "mixnet-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Clean-room, educational Sphinx-style packet format and crypto core for a Nym-style mixnet dVPN."
+
+[lib]
+name = "mixnet_core"
+path = "src/lib.rs"
+
+[dependencies]
+x25519-dalek.workspace = true
+curve25519-dalek.workspace = true
+chacha20poly1305.workspace = true
+chacha20.workspace = true
+blake2.workspace = true
+hkdf.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+zeroize.workspace = true
+subtle.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+rand.workspace = true
