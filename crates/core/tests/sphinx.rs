@@ -38,6 +38,7 @@ fn route_packet(mut packet: Packet, kps: &[NodeKeypair]) -> Vec<u8> {
                 assert_eq!(i, kps.len() - 1, "delivered before the exit");
                 return body;
             }
+            Processed::DeliverReply { .. } => unreachable!("forward path never yields a reply"),
         }
     }
     panic!("route ended without delivery");
@@ -79,6 +80,7 @@ fn each_hop_learns_only_its_neighbor() {
                 assert_eq!(i, kps.len() - 1);
                 break;
             }
+            Processed::DeliverReply { .. } => unreachable!("forward path never yields a reply"),
         }
     }
 }
@@ -135,6 +137,44 @@ fn replayed_packet_is_rejected() {
     // Second identical packet at the same node is a replay.
     let result = packet.process(&kps[0], &mut cache);
     assert!(matches!(result, Err(mixnet_core::CoreError::Replay)));
+}
+
+#[test]
+fn surb_reply_roundtrips_through_return_mixes() {
+    // Client builds a SURB for a 4-hop return route ending at its own listener.
+    let mut rng = OsRng;
+    let return_kps: Vec<NodeKeypair> = (0..4).map(|_| NodeKeypair::generate(&mut rng)).collect();
+    let return_hops: Vec<Hop> = return_kps
+        .iter()
+        .map(|k| Hop::new(k.public_bytes()))
+        .collect();
+    let return_route = Route::new(return_hops).expect("return route");
+    let (surb, return_shared) =
+        mixnet_core::build_surb(&return_route, &mut rng).expect("build surb");
+
+    // Exit produces a reply packet.
+    let response = b"HTTP/1.1 200 OK\r\n\r\nhello from the exit";
+    let mut packet = Packet::wrap_reply(&surb, response).expect("wrap reply");
+
+    // Route it through the return mixes; the last hop delivers to the client.
+    let mut caches: Vec<ReplayCache> = (0..return_kps.len()).map(|_| ReplayCache::new()).collect();
+    let mut blob = None;
+    for (i, kp) in return_kps.iter().enumerate() {
+        match packet.process(kp, &mut caches[i]).expect("process reply") {
+            Processed::Forward { packet: next, .. } => packet = *next,
+            Processed::DeliverReply { blob: b } => {
+                blob = Some(b);
+                break;
+            }
+            Processed::Deliver { .. } => panic!("reply took the forward exit path"),
+        }
+    }
+    let blob = blob.expect("reply delivered");
+
+    // Client decodes with the return shared secrets it kept.
+    let decoded =
+        mixnet_core::decode_reply(&blob, &return_shared, &surb.reply_key).expect("decode reply");
+    assert_eq!(decoded, response);
 }
 
 #[test]

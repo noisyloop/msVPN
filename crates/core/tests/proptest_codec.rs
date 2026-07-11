@@ -17,6 +17,7 @@ fn drive(mut packet: Packet, kps: &[NodeKeypair]) -> Vec<u8> {
         match packet.process(kp, &mut caches[i]).expect("process") {
             Processed::Forward { packet: next, .. } => packet = *next,
             Processed::Deliver { body } => return body,
+            Processed::DeliverReply { .. } => unreachable!("forward path never yields a reply"),
         }
     }
     unreachable!("route ended without delivery")

@@ -42,6 +42,7 @@ const LABEL_BLIND: &[u8] = b"mixnet/sphinx/blind/v1";
 const LABEL_RHO: &[u8] = b"mixnet/sphinx/rho/v1";
 const LABEL_MU: &[u8] = b"mixnet/sphinx/mu/v1";
 const LABEL_PAYLOAD: &[u8] = b"mixnet/sphinx/payload/v1";
+const LABEL_REPLY_STREAM: &[u8] = b"mixnet/sphinx/reply-stream/v1";
 const LABEL_REPLAY: &[u8] = b"mixnet/sphinx/replay-tag/v1";
 
 /// A node's long-term X25519 keypair.
@@ -135,11 +136,14 @@ pub struct HopKeys {
     pub rho: [u8; 32],
     /// MAC key for the header integrity tag (Sphinx "mu").
     pub mu: [u8; 32],
-    /// AEAD key for this payload layer.
+    /// AEAD key for this (forward) payload layer.
     pub payload_key: [u8; 32],
     /// AEAD nonce for this payload layer (deterministic; the key is single-use
     /// per shared secret, so a fixed nonce is safe here).
     pub payload_nonce: [u8; 12],
+    /// Stream-cipher key used to re-randomise the payload on the *reply* path
+    /// (see the SURB simplification note in [`crate::packet`]).
+    pub reply_key: [u8; 32],
 }
 
 impl Drop for HopKeys {
@@ -148,6 +152,7 @@ impl Drop for HopKeys {
         self.mu.zeroize();
         self.payload_key.zeroize();
         self.payload_nonce.zeroize();
+        self.reply_key.zeroize();
     }
 }
 
@@ -157,10 +162,12 @@ impl HopKeys {
         let mut rho = [0u8; 32];
         let mut mu = [0u8; 32];
         let mut payload_key = [0u8; 32];
+        let mut reply_key = [0u8; 32];
         let mut nonce_wide = [0u8; 32];
         hkdf_blake2(shared, LABEL_RHO, b"", &mut rho);
         hkdf_blake2(shared, LABEL_MU, b"", &mut mu);
         hkdf_blake2(shared, LABEL_PAYLOAD, b"", &mut payload_key);
+        hkdf_blake2(shared, LABEL_REPLY_STREAM, b"", &mut reply_key);
         hkdf_blake2(shared, LABEL_PAYLOAD, b"nonce", &mut nonce_wide);
         let mut payload_nonce = [0u8; 12];
         payload_nonce.copy_from_slice(&nonce_wide[..12]);
@@ -170,8 +177,16 @@ impl HopKeys {
             mu,
             payload_key,
             payload_nonce,
+            reply_key,
         }
     }
+}
+
+/// Produce a ChaCha20 keystream of arbitrary length keyed by `key` (used to
+/// re-randomise the reply payload at each return hop). The key is single-use per
+/// shared secret, so the fixed nonce is safe.
+pub fn payload_keystream(key: &[u8; 32], out: &mut [u8]) {
+    keystream(key, out);
 }
 
 /// A short, unlinkable replay tag derived from a shared secret. Nodes cache

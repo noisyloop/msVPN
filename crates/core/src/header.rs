@@ -27,10 +27,24 @@ use crate::{ADDR_LEN, BETA_LEN, GAMMA_LEN, PER_HOP};
 
 use rand::{CryptoRng, RngCore};
 
-/// Routing flag: forward to the next mix.
+/// Routing flag: forward to the next mix (peel one AEAD payload layer).
 pub const FLAG_FORWARD: u8 = 1;
 /// Routing flag: this is the exit; deliver the payload to the destination.
 pub const FLAG_EXIT: u8 = 2;
+/// Routing flag: forward a *reply* packet (re-randomise payload, don't AEAD-peel).
+pub const FLAG_REPLY_FORWARD: u8 = 3;
+/// Routing flag: deliver a *reply* packet to the client's return listener.
+pub const FLAG_REPLY_DELIVER: u8 = 4;
+
+/// Which kind of header to build: a forward request or a return SURB.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum HeaderMode {
+    /// Forward path: intermediate hops peel AEAD payload layers; exit delivers.
+    Forward,
+    /// Reply path (SURB): intermediate hops re-randomise the payload; the final
+    /// hop is the client's own return listener.
+    Reply,
+}
 
 /// Length of the ChaCha20 header stream used per hop. We need [`BETA_LEN`] bytes
 /// for the routing info plus one extra hop block ([`PER_HOP`]) that a mix
@@ -53,6 +67,32 @@ pub struct SphinxHeader {
 impl SphinxHeader {
     /// Serialized on-wire length of a header.
     pub const WIRE_LEN: usize = 32 + BETA_LEN + GAMMA_LEN;
+
+    /// Serialize to the fixed `alpha || beta || gamma` layout.
+    pub fn to_bytes(&self) -> [u8; Self::WIRE_LEN] {
+        let mut out = [0u8; Self::WIRE_LEN];
+        out[..32].copy_from_slice(&self.alpha);
+        out[32..32 + BETA_LEN].copy_from_slice(&self.beta);
+        out[32 + BETA_LEN..].copy_from_slice(&self.gamma);
+        out
+    }
+
+    /// Parse from the fixed layout produced by [`SphinxHeader::to_bytes`].
+    pub fn from_bytes(buf: &[u8]) -> Result<Self> {
+        if buf.len() != Self::WIRE_LEN {
+            return Err(CoreError::BadLength {
+                expected: Self::WIRE_LEN,
+                got: buf.len(),
+            });
+        }
+        let mut alpha = [0u8; 32];
+        alpha.copy_from_slice(&buf[..32]);
+        let mut beta = [0u8; BETA_LEN];
+        beta.copy_from_slice(&buf[32..32 + BETA_LEN]);
+        let mut gamma = [0u8; GAMMA_LEN];
+        gamma.copy_from_slice(&buf[32 + BETA_LEN..]);
+        Ok(SphinxHeader { alpha, beta, gamma })
+    }
 }
 
 /// The result of a node peeling one header layer.
@@ -68,13 +108,26 @@ pub struct Peeled {
     pub next_header: SphinxHeader,
 }
 
-/// Build a header for `route`, returning it plus the per-hop shared secrets (the
-/// caller uses those to onion-wrap the payload).
+/// Build a forward-path header for `route`, returning it plus the per-hop shared
+/// secrets (the caller uses those to onion-wrap the payload).
 pub fn build_header<R: RngCore + CryptoRng>(
     route: &Route,
     rng: &mut R,
 ) -> Result<(SphinxHeader, Vec<SharedSecret>)> {
+    build_header_mode(route, HeaderMode::Forward, rng)
+}
+
+/// Build a header in the given [`HeaderMode`].
+pub fn build_header_mode<R: RngCore + CryptoRng>(
+    route: &Route,
+    mode: HeaderMode,
+    rng: &mut R,
+) -> Result<(SphinxHeader, Vec<SharedSecret>)> {
     let n = route.len();
+    let (forward_flag, terminal_flag) = match mode {
+        HeaderMode::Forward => (FLAG_FORWARD, FLAG_EXIT),
+        HeaderMode::Reply => (FLAG_REPLY_FORWARD, FLAG_REPLY_DELIVER),
+    };
 
     // 1. Sphinx blinding chain — one ephemeral element, blinded per hop.
     let x = random_scalar(rng);
@@ -103,9 +156,9 @@ pub fn build_header<R: RngCore + CryptoRng>(
     let mut next_mac = [0u8; GAMMA_LEN];
     for i in (0..n).rev() {
         let (flags, addr) = if i == n - 1 {
-            (FLAG_EXIT, RoutingAddress::DEST)
+            (terminal_flag, RoutingAddress::DEST)
         } else {
-            (FLAG_FORWARD, route.hops()[i + 1].address)
+            (forward_flag, route.hops()[i + 1].address)
         };
 
         // Shift the existing routing info right by one hop block…

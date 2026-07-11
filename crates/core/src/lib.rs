@@ -27,7 +27,7 @@ pub mod replay;
 pub mod route;
 
 pub use error::{CoreError, Result};
-pub use packet::{Packet, Processed};
+pub use packet::{build_surb, decode_reply, Packet, Processed, Surb};
 pub use route::{Hop, Route, RoutingAddress};
 
 use crypto::GroupElementBytes;
