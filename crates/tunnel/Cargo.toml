@@ -1,0 +1,23 @@
+[package]
+name = "mixnet-tunnel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Fast-mode 2-hop encrypted tunnel (Noise protocol via snow)."
+
+[lib]
+name = "mixnet_tunnel"
+path = "src/lib.rs"
+
+[dependencies]
+snow.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+bytes.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

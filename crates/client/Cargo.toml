@@ -1,0 +1,46 @@
+[package]
+name = "mixnet-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Mixnet dVPN client: builds routes, wraps packets, runs mixnet and fast modes."
+
+[lib]
+name = "mixnet_client"
+path = "src/lib.rs"
+
+[[bin]]
+name = "client"
+path = "src/main.rs"
+
+[[bin]]
+name = "bench"
+path = "src/bin/bench.rs"
+
+[[bin]]
+name = "observer"
+path = "src/bin/observer.rs"
+
+[[bin]]
+name = "cover-gen"
+path = "src/bin/cover_gen.rs"
+
+[dependencies]
+mixnet-core = { path = "../core" }
+mixnet-node = { path = "../node" }
+mixnet-tunnel = { path = "../tunnel" }
+mixnet-killswitch = { path = "../killswitch" }
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

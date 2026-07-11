@@ -1,0 +1,19 @@
+[package]
+name = "mixnet-killswitch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Fail-closed kill switch: a Firewall trait with dryrun and nftables backends."
+
+[lib]
+name = "mixnet_killswitch"
+path = "src/lib.rs"
+
+[dependencies]
+tracing.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
